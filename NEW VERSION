@@ -1,0 +1,148 @@
+-- SONICGUI V1.05 
+local player = game.Players.LocalPlayer
+local UIS = game:GetService("UserInputService")
+local runService = game:GetService("RunService")
+
+-- 1. STATE VARIABLES
+local flying, godMode, infJumpEnabled, flinging, catchingFire = false, false, false, false, false
+
+local function getChar()
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    return char, hum, root
+end
+
+local function getNearestPlayer()
+    local closestPlayer, shortestDistance = nil, math.huge
+    local _, _, myRoot = getChar()
+    if not myRoot then return nil end
+    for _, p in pairs(game.Players:GetPlayers()) do
+        if p ~= player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            local dist = (myRoot.Position - p.Character.HumanoidRootPart.Position).Magnitude
+            if dist < shortestDistance then shortestDistance, closestPlayer = dist, p end
+        end
+    end
+    return closestPlayer
+end
+
+-- 2. UI SETUP (RED NEON)
+local sgui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+sgui.Name = "SonicGUI_Final"
+sgui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame", sgui)
+mainFrame.Size, mainFrame.Position = UDim2.new(0, 400, 0, 300), UDim2.new(0.5, -200, 0.5, -150)
+mainFrame.BackgroundColor3, mainFrame.Active, mainFrame.Draggable = Color3.fromRGB(20, 20, 20), true, true
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+local mainStroke = Instance.new("UIStroke", mainFrame)
+mainStroke.Color, mainStroke.Thickness = Color3.fromRGB(255, 0, 0), 2
+
+local toggleBtn = Instance.new("TextButton", sgui)
+toggleBtn.Size, toggleBtn.Position = UDim2.new(0, 80, 0, 30), UDim2.new(0, 10, 0.5, 0)
+toggleBtn.Text, toggleBtn.BackgroundColor3 = "SONIC: ON", Color3.fromRGB(30, 30, 30)
+toggleBtn.TextColor3, toggleBtn.Font = Color3.new(1, 1, 1), Enum.Font.GothamBold
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+local tStroke = Instance.new("UIStroke", toggleBtn)
+tStroke.Color = Color3.fromRGB(255, 0, 0)
+
+toggleBtn.MouseButton1Click:Connect(function() 
+    mainFrame.Visible = not mainFrame.Visible 
+    toggleBtn.Text = mainFrame.Visible and "SONIC: ON" or "SONIC: OFF"
+end)
+
+local speedInput = Instance.new("TextBox", mainFrame)
+speedInput.Size, speedInput.Position = UDim2.new(1, -40, 0, 35), UDim2.new(0, 20, 0, 45)
+speedInput.PlaceholderText, speedInput.BackgroundColor3 = "Enter Speed...", Color3.fromRGB(30, 30, 30)
+speedInput.TextColor3, speedInput.Font = Color3.new(1, 1, 1), Enum.Font.GothamSemibold
+Instance.new("UICorner", speedInput).CornerRadius = UDim.new(0, 6)
+local iStroke = Instance.new("UIStroke", speedInput)
+iStroke.Color = Color3.fromRGB(255, 0, 0)
+
+speedInput.FocusLost:Connect(function(ep) 
+    if ep and tonumber(speedInput.Text) then 
+        local _,h = getChar() 
+        if h then h.WalkSpeed = tonumber(speedInput.Text) end 
+    end 
+end)
+
+local container = Instance.new("ScrollingFrame", mainFrame)
+container.Size, container.Position = UDim2.new(1, -20, 1, -100), UDim2.new(0, 10, 0, 90)
+container.BackgroundTransparency, container.AutomaticCanvasSize = 1, Enum.AutomaticSize.Y
+local grid = Instance.new("UIGridLayout", container)
+grid.CellSize, grid.CellPadding = UDim2.new(0, 115, 0, 45), UDim2.new(0, 8, 0, 8)
+
+local function createBtn(name, color, callback)
+    local btn = Instance.new("TextButton", container)
+    btn.BackgroundColor3, btn.Text, btn.TextColor3 = Color3.fromRGB(40, 40, 40), name, Color3.new(1, 1, 1)
+    btn.Font, btn.TextSize = Enum.Font.GothamSemibold, 11
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    local bStroke = Instance.new("UIStroke", btn)
+    bStroke.Color = color
+    btn.MouseButton1Click:Connect(callback)
+end
+
+-- 3. APPLY ALL FEATURES
+createBtn("Fly (Toggle)", Color3.new(1, 1, 1), function() 
+    flying = not flying 
+    local _, _, r = getChar() 
+    if flying and r then 
+        local bv = Instance.new("BodyVelocity", r)
+        bv.MaxForce = Vector3.new(1,1,1)*math.huge
+        task.spawn(function() while flying and r.Parent do bv.Velocity = workspace.CurrentCamera.CFrame.LookVector * 100 task.wait() end bv:Destroy() end)
+    end
+end)
+
+createBtn("Catching Fire", Color3.fromRGB(255, 85, 0), function()
+    catchingFire = not catchingFire
+    task.spawn(function()
+        while catchingFire do
+            for _, p in pairs(game.Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    local r = p.Character:FindFirstChild("HumanoidRootPart")
+                    if r and not r:FindFirstChild("SonicFire") then Instance.new("Fire", r).Name = "SonicFire" end
+                end
+            end
+            task.wait(1)
+        end
+        for _, p in pairs(game.Players:GetPlayers()) do if p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character.HumanoidRootPart:FindFirstChild("SonicFire") then p.Character.HumanoidRootPart.SonicFire:Destroy() end end
+    end)
+end)
+
+createBtn("Fling (Toggle)", Color3.fromRGB(255, 0, 255), function()
+    flinging = not flinging
+    local _, _, root = getChar()
+    if flinging and root then
+        local av = Instance.new("AngularVelocity", root)
+        av.MaxTorque, av.AngularVelocity = math.huge, Vector3.new(0, 999999, 0)
+        av.Attachment0 = root:FindFirstChild("RootRigAttachment") or Instance.new("Attachment", root)
+        task.spawn(function()
+            while flinging and root.Parent do
+                local t = getNearestPlayer()
+                if t and t.Character and t.Character:FindFirstChild("HumanoidRootPart") then root.CFrame = t.Character.HumanoidRootPart.CFrame * CFrame.new(0,0,1) end
+                runService.Heartbeat:Wait()
+            end
+            av:Destroy()
+        end)
+    end
+end)
+
+createBtn("Inf Jump (On)", Color3.fromRGB(255, 170, 0), function() infJumpEnabled = not infJumpEnabled end)
+createBtn("God Mode", Color3.new(0, 1, 0), function() godMode = not godMode end)
+
+createBtn("Self Destruct", Color3.new(1, 0, 0), function()
+    local c, h, r = getChar()
+    task.spawn(function()
+        for i=1,10 do for _,p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.Color = Color3.new(1,0,0) end end task.wait(.15) for _,p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.Color = Color3.new(.5,.5,.5) end end task.wait(.15) end
+        local b = Instance.new("BodyVelocity", r) b.MaxForce, b.Velocity = Vector3.new(1,1,1)*math.huge, Vector3.new(0,1000,0)
+        local ex = Instance.new("Explosion", workspace) ex.Position, ex.BlastRadius, ex.BlastPressure = r.Position, 30, 1e6
+        task.wait(.1) h.Health = 0 b:Destroy()
+    end)
+end)
+
+createBtn("Reset Speed", Color3.new(0.5, 0.5, 0.5), function() local _, h = getChar() if h then h.WalkSpeed = 16 end end)
+
+-- Background Loops
+task.spawn(function() while task.wait(0.1) do if godMode then local _, h = getChar() if h then h.MaxHealth, h.Health = 1e7, 1e7 end end end end)
+UIS.JumpRequest:Connect(function() if infJumpEnabled then local _, h = getChar() if h then h:ChangeState("Jumping") end end end)
